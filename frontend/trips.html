@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Saved Trips</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="container">
+    <h1>Saved Trips</h1>
+    {% if trips %}
+      <ul>
+        {% for trip in trips %}
+          <li>
+            <strong>{{ trip.destination }}</strong> ({{ trip.days }} days) - {{ trip.created_at }}
+            <br>
+            <a href="/dashboard?q={{ trip.query | urlencode }}">Open dashboard</a>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p>No saved trips yet.</p>
+    {% endif %}
+
+    <p><a href="/">Back to home</a></p>
+  </div>
+</body>
+</html>

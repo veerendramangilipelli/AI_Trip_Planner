@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <title>Trip Dashboard</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+
+<body>
+  <div class="container dashboard">
+    <header>
+      <h1>Trip Dashboard</h1>
+      <p>Trip plan for <strong>{{ dest }}</strong> ({{ days }} days)</p>
+    </header>
+
+    <div class="metrics">
+      <div class="metric">
+        <div class="label">Estimated Total Cost</div>
+        <div class="value">₹{{ budget_info.total | int }}</div>
+      </div>
+      <div class="metric">
+        <div class="label">Budget</div>
+        <div class="value">{{ budget_info.budget or '–' }}</div>
+      </div>
+      <div class="metric">
+        <div class="label">Budget Status</div>
+        <div class="value">
+          {% if budget_info.status == 'under' %}Under budget
+          {% elif budget_info.status == 'over' %}Over budget
+          {% else %}Budget not set
+          {% endif %}
+        </div>
+      </div>
+      <div class="metric">
+        <div class="label">Weather (next {{ weather|length }} days)</div>
+        <div class="value">{{ weather[0].max if weather else 'N/A' }}° / {{ weather[0].min if weather else 'N/A' }}°
+        </div>
+      </div>
+    </div>
+
+    <div
+      style="display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; margin-bottom: 1rem;">
+      <div style="flex: 1;">
+        <form action="/save-trip" method="post">
+          <input type="hidden" name="q" value="{{ query }}">
+          <button type="submit"
+            style="width: 100%; padding: 0.75rem; font-size: 1rem; border-radius: 10px; border: 1px solid #0066ff; background: #ffffff; color: #0066ff; cursor: pointer;">
+            Save Trip
+          </button>
+        </form>
+      </div>
+      <div style="flex: 1; text-align: right;">
+        <a href="/trips" style="color: #0066ff; font-weight: 600;">View Saved Trips</a>
+      </div>
+    </div>
+
+    <div class="dashboard-grid">
+      <section class="span8 card">
+        <h2>Map & Route</h2>
+        <div id="map" style="height: 350px; border-radius: 14px; overflow: hidden;"></div>
+      </section>
+
+      <section class="span4 card">
+        <h2>Quick stats</h2>
+        <p><strong>Destination:</strong> {{ dest }}</p>
+        <p><strong>Days:</strong> {{ days }}</p>
+        <p><strong>Estimated cost/day:</strong> ₹{{ (budget_info.total / days) | round(0) }}</p>
+        <p><strong>Places found:</strong> {{ total_places }}</p>
+      </section>
+
+      <section class="span6 card">
+        <h2>Itinerary</h2>
+        {% for day in itinerary %}
+        <div class="card">
+          <h3>Day {{ day.day }}</h3>
+          <ul>
+            {% for act in day.activities %}
+            <li>{{ act.name }} ({{ act.vicinity }})</li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% endfor %}
+      </section>
+
+
+      <section class="span6 card">
+        <h2>Weather Forecast</h2>
+        {% if weather %}
+        <ul>
+          {% for w in weather %}
+          <li>{{ w.date }}: {{ w.min }}° / {{ w.max }}° (code {{ w.code }})</li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p>Weather data unavailable.</p>
+        {% endif %}
+      </section>
+    </div>
+
+    <div style="margin-top: 1.5rem; text-align: center;">
+      <a href="/" style="color: #0066ff;">Back to Home</a>
+    </div>
+  </div>
+
+  {% if google_maps_api_key %}
+  <script>
+    const dest = {{ dest_location | tojson }};
+    const itinerary = {{ itinerary | tojson }};
+
+    function initMap() {
+      const map = new google.maps.Map(document.getElementById('map'), {
+        center: { lat: dest.lat, lng: dest.lng },
+        zoom: 11,
+      });
+
+      const bounds = new google.maps.LatLngBounds();
+      bounds.extend({ lat: dest.lat, lng: dest.lng });
+
+      const destMarker = new google.maps.Marker({
+        position: { lat: dest.lat, lng: dest.lng },
+        map,
+        title: 'Destination',
+      });
+      const destInfo = new google.maps.InfoWindow({ content: `<strong>Destination:</strong> {{ dest }}` });
+      destMarker.addListener('click', () => destInfo.open(map, destMarker));
+
+      // Build a list of stops from the generated itinerary.
+      const stops = [];
+      itinerary.forEach(day => {
+        day.activities.forEach(act => {
+          if (act.geometry) {
+            stops.push({
+              name: act.name,
+              vicinity: act.vicinity,
+              position: { lat: act.geometry.lat, lng: act.geometry.lng },
+            });
+          }
+        });
+      });
+
+      // Show markers for each stop
+      stops.forEach(stop => {
+        const marker = new google.maps.Marker({
+          position: stop.position,
+          map,
+          title: stop.name,
+        });
+        const info = new google.maps.InfoWindow({
+          content: `<strong>${stop.name}</strong><br>${stop.vicinity}`,
+        });
+        marker.addListener('click', () => info.open(map, marker));
+        bounds.extend(stop.position);
+      });
+
+      // If there are multiple stops, request routes from the Directions API.
+      if (stops.length >= 2) {
+        const directionsService = new google.maps.DirectionsService();
+
+        // We'll use the destination as the route endpoint and treat the itinerary stops as waypoints.
+        const origin = { lat: dest.lat, lng: dest.lng };
+        const destination = stops[stops.length - 1].position;
+        const waypoints = stops.slice(0, -1).map((stop) => ({ location: stop.position, stopover: true }));
+
+        directionsService.route(
+          {
+            origin,
+            destination,
+            waypoints,
+            travelMode: google.maps.TravelMode.DRIVING,
+            provideRouteAlternatives: true,
+          },
+          (result, status) => {
+            if (status !== 'OK' || !result) {
+              console.warn('Directions request failed:', status);
+              map.fitBounds(bounds);
+              return;
+            }
+
+            // Create polylines for each route option
+            const routePolylines = result.routes.map((route, idx) => {
+              const polyline = new google.maps.Polyline({
+                path: route.overview_path,
+                geodesic: true,
+                strokeColor: idx === 0 ? '#0066ff' : '#888888',
+                strokeOpacity: idx === 0 ? 0.9 : 0.6,
+                strokeWeight: idx === 0 ? 6 : 4,
+                map,
+              });
+
+              polyline.addListener('click', () => {
+                // Highlight the clicked route
+                routePolylines.forEach((p, j) => {
+                  p.setOptions({
+                    strokeColor: j === idx ? '#0066ff' : '#888888',
+                    strokeOpacity: j === idx ? 0.9 : 0.6,
+                    strokeWeight: j === idx ? 6 : 4,
+                  });
+                });
+              });
+
+              return polyline;
+            });
+
+            // Fit map to route bounds
+            const routeBounds = new google.maps.LatLngBounds();
+            result.routes[0].overview_path.forEach((pt) => routeBounds.extend(pt));
+            map.fitBounds(routeBounds);
+          }
+        );
+      } else {
+        map.fitBounds(bounds);
+      }
+    }
+  </script>
+  <script async defer
+    src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&callback=initMap"></script>
+  {% else %}
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-o9N1j8o0m2UM7pJ7xXGkQWPCJzCq8ewhZ1PpG/7jRyk=" crossorigin=""></script>
+  <script>
+    const dest = {{ dest_location | tojson }};
+    const itinerary = {{ itinerary | tojson }};
+
+    const map = L.map('map').setView([dest.lat, dest.lng], 11);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    const route = [];
+    L.marker([dest.lat, dest.lng]).addTo(map).bindPopup('Destination: {{ dest }}');
+
+    itinerary.forEach(day => {
+      day.activities.forEach(act => {
+        if (act.geometry) {
+          const lat = act.geometry.lat;
+          const lng = act.geometry.lng;
+          L.marker([lat, lng]).addTo(map).bindPopup(`<strong>${act.name}</strong><br>${act.vicinity}`);
+          route.push([lat, lng]);
+        }
+      });
+    });
+
+    if (route.length) {
+      const poly = L.polyline(route, { color: '#0066ff' }).addTo(map);
+      map.fitBounds(poly.getBounds().pad(0.2));
+    }
+  </script>
+  {% endif %}
+</body>
+
+</html>

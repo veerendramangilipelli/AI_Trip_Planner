@@ -1,0 +1,39 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>AI Trip Generator</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="container">
+    <h1>🤖 AI Travel Assistant</h1>
+    <p>Ask the assistant to plan your trip. Examples:</p>
+    <ul>
+      <li>“Plan 3 days in Hyderabad”</li>
+      <li>“Cheap trip under ₹5000”</li>
+      <li>“3 day weekend in Paris”</li>
+    </ul>
+
+    <form action="/dashboard" method="get">
+      <input type="text" name="q" placeholder="e.g. Plan 3 days in Delhi" required autocomplete="off">
+      <button type="submit">Generate Trip</button>
+    </form>
+
+    <hr>
+
+    <h2>Or use the classic planner</h2>
+    <form method="post">
+      <label for="destination">Destination:</label>
+      <input type="text" id="destination" name="destination" required>
+
+      <label for="days">Number of days:</label>
+      <input type="number" id="days" name="days" min="1" value="1" required>
+
+      <p style="margin-top: 0.75rem; color: rgba(255,255,255,0.8);">We’ll automatically include popular places (beaches, landmarks, viewpoints, cafes, etc.) in the itinerary.</p>
+
+      <button type="submit">Plan</button>
+    </form>
+  </div>
+</body>
+</html>

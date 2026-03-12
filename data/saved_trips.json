@@ -1,0 +1,25 @@
+[
+  {
+    "id": 1772875611753,
+    "created_at": "2026-03-07",
+    "query": "Plan 1 days in hyderabad",
+    "destination": "Hyderabad",
+    "days": 1,
+    "budget": null,
+    "itinerary": [
+      {
+        "day": 1,
+        "activities": [
+          {
+            "name": "alawa bibi",
+            "vicinity": "",
+            "geometry": {
+              "lat": 17.365647,
+              "lng": 78.4858885
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

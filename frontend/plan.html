@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Your Itinerary</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-o9N1j8o0m2UM7pJ7xXGkQWPCJzCq8ewhZ1PpG/7jRyk=" crossorigin="" />
+  <style>
+    #map { width: 100%; height: 400px; margin-bottom: 1rem; }
+  </style>
+</head>
+<body>
+  <h1>Itinerary for {{ dest }} ({{ days }} days)</h1>
+  {% if itinerary %}
+    <div id="map" style="width: 100%; height: 400px;"></div>
+    <ul>
+      {% for day in itinerary %}
+        <li><strong>Day {{ day.day }}:</strong>
+          <ul>
+            {% for act in day.activities %}
+              <li>{{ act.name }} ({{ act.vicinity }})</li>
+            {% endfor %}
+          </ul>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p>No itinerary generated.</p>
+  {% endif %}
+
+  {% if itinerary %}
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-o9N1j8o0m2UM7pJ7xXGkQWPCJzCq8ewhZ1PpG/7jRyk=" crossorigin=""></script>
+  <script>
+    const dest = {{ dest_location | tojson }};
+    const map = L.map('map').setView([dest.lat, dest.lng], 12);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+
+    const route = [];
+
+    // Add destination marker
+    L.marker([dest.lat, dest.lng]).addTo(map).bindPopup('Destination: {{ dest | escape }}');
+
+    {% for day in itinerary %}
+      {% for act in day.activities %}
+        {% if act.geometry %}
+          (function() {
+            const lat = {{ act.geometry.lat }};
+            const lng = {{ act.geometry.lng }};
+            const marker = L.marker([lat, lng]).addTo(map);
+            marker.bindPopup('<strong>{{ act.name | escape }}</strong><br>{{ act.vicinity | escape }}');
+            route.push([lat, lng]);
+          })();
+        {% endif %}
+      {% endfor %}
+    {% endfor %}
+
+    if (route.length) {
+      const poly = L.polyline(route, { color: 'blue' }).addTo(map);
+      map.fitBounds(poly.getBounds().pad(0.3));
+    }
+  </script>
+  {% endif %}
+</body>
+</html>
